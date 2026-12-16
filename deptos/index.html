@@ -84,7 +84,7 @@ footer p{margin:0 0 6px;max-width:85ch}
 </main>
 <footer>
 <p>Los avisos salen de Zonaprop y Argenprop. Precio y disponibilidad pueden cambiar: el aviso manda. Los alquileres en dólares se pasan a pesos con la cotización de la planilla solo para comparar.</p>
-<p>La lista se actualiza sola cada pocos minutos con lo que se carga en la planilla. Mapa: © OpenStreetMap, © CARTO.</p>
+<p>La lista se actualiza sola cada pocos minutos con lo que se carga en la planilla. Mapa: © colaboradores de OpenStreetMap.</p>
 </footer>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
@@ -102,7 +102,7 @@ const st={amb:0,max:0,barrio:'',orden:'total',ocultar:true,solo:false,sel:null};
 try{const s=JSON.parse(localStorage.getItem('deptos-f2')||'null');if(s)Object.assign(st,s,{sel:null,max:0})}catch(e){}
 const save=()=>{try{localStorage.setItem('deptos-f2',JSON.stringify({amb:st.amb,barrio:st.barrio,orden:st.orden,ocultar:st.ocultar,solo:st.solo}))}catch(e){}};
 const map=L.map('map',{zoomControl:true}).setView([-34.614,-58.385],14);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'}).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
 const layer=L.layerGroup().addTo(map);
 let fitted=false;
 async function gviz(sheet){
@@ -129,7 +129,7 @@ async function load(){
   try{const r=await fetch('data.json?t='+Date.now());const j=await r.json();D=j.avisos.map((d,i)=>({...d,orden:i,foto:d.foto||''}));src='json'}catch(e2){$('upd').textContent='No se pudieron cargar los avisos.';return}
  }
  const now=new Date();
- $('upd').textContent=(src==='sheet'?'Actualizado':'Copia del')+' '+(src==='sheet'?now.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}):'16/12/2026')+'.';
+ $('upd').textContent=(src==='sheet'?'Actualizado':'Copia del')+' '+(src==='sheet'?'a las '+now.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit',hour12:false}):'16/12/2026');
  setup();render();
 }
 function setup(){
