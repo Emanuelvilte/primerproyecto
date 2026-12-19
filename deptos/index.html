@@ -96,7 +96,7 @@ const fmt=n=>'$'+Math.round(n).toLocaleString('es-AR');
 const k=n=>n>=1e6?(n/1e6).toFixed(2).replace('.',',').replace(/0$/,'')+'M':Math.round(n/1000)+'k';
 const safeUrl=u=>/^https:\/\//i.test(String(u||''))?String(u):'';
 const $=id=>document.getElementById(id);
-const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');
+const norm=s=>String(s||'').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');
 let D=[],rate=1650,src='';
 const st={amb:0,max:0,barrio:'',orden:'total',ocultar:true,solo:false,sel:null};
 try{const s=JSON.parse(localStorage.getItem('deptos-f2')||'null');if(s)Object.assign(st,s,{sel:null,max:0})}catch(e){}
@@ -117,7 +117,7 @@ function fromSheet(rows){
  return rows.map((o,i)=>{
   const precio=N(o.alquiler),moneda=String(o.moneda||'ARS').toUpperCase().trim(),exp=N(o.expensasars);
   const pesos=N(o.alquilerenpesos)??(moneda==='USD'?precio*rate:precio);
-  return{id:String(o.idaviso??('f'+i)),portal:o.portal||'',link:o.link||'',barrio:o.barrio||'',dir:o.direccion||'',amb:N(o.ambientes)||0,m2:N(o.m2),precio,moneda,exp:exp||0,expSinDato:exp==null,total:N(o.totalmensualars)??((pesos||0)+(exp||0)),pub:o.publicado||'',nota:o.detallesdelaviso||'',lat:N(o.latitud),lng:N(o.longitud),aprox:/^(s|si|true)/i.test(String(o.ubicacionaproximada||'')),estado:String(o.estado||'nuevo').toLowerCase().trim(),notas:o.notas||'',foto:o.foto||'',orden:i}
+  return{id:String(o.idaviso??('f'+i)),portal:o.portal||'',link:o.link||'',barrio:o.barrio||'',dir:o.direccion||'',amb:N(o.ambientes)||0,m2:N(o.m2??o.m),precio,moneda,exp:exp||0,expSinDato:exp==null,total:N(o.totalmensualars)??((pesos||0)+(exp||0)),pub:o.publicado||'',nota:o.detallesdelaviso||'',lat:N(o.latitud),lng:N(o.longitud),aprox:/^(s|si|true)/i.test(String(o.ubicacionaproximada||'')),estado:String(o.estado||'nuevo').toLowerCase().trim(),notas:o.notas||'',foto:o.foto||'',orden:i}
  }).filter(d=>d.lat&&d.lng&&d.total);
 }
 async function load(){
@@ -172,7 +172,7 @@ function pins(r){
   m.on('click',()=>pick(d.id,'map'));
   m.addTo(layer);markers[d.id]=m;
  });
- if(!fitted&&r.length){map.fitBounds(L.latLngBounds(r.map(d=>[d.lat,d.lng])),{padding:[30,30]});fitted=true}
+ if(!fitted&&r.length){const c=r.filter(d=>d.lat>-34.65&&d.lat<-34.585&&d.lng>-58.43&&d.lng<-58.355);map.fitBounds(L.latLngBounds((c.length?c:r).map(d=>[d.lat,d.lng])),{padding:[30,30]});fitted=true}
 }
 function render(){const r=rows();list(r);pins(r);save();
  $('maxv').textContent=fmt(st.max);$('max').value=st.max;
