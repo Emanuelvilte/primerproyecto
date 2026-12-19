@@ -157,7 +157,7 @@ function list(r){
  ${f?`<img class="ph" src="${esc(f)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}
  <h3><span class="tag a${d.amb}">${esc(d.amb)} amb</span>${esc(d.dir)}${estTag(d)}</h3><div class="tot">${fmt(d.total)}</div>
  <div class="meta">${esc(d.barrio)} · ${esc(sup(d))}${d.aprox?' · ubicación aproximada':''}</div><div class="meta" style="text-align:end">por mes</div>
- <div class="det"><b>Superficie:</b> ${esc(sup(d))} · Alquiler ${esc(alq(d))} · ${esc(exs(d))}${d.nota?' · '+esc(d.nota):''}</div>
+ <div class="det"><b>Superficie:</b> ${esc(d.m2?d.m2+' m²':'sin dato')} · Alquiler ${esc(alq(d))} · ${esc(exs(d))}${d.nota?' · '+esc(d.nota):''}</div>
  ${d.notas?`<div class="det"><b>Notas:</b> ${esc(d.notas)}</div>`:''}
  <div class="lk">${l?`<a href="${esc(l)}" target="_blank" rel="noopener">Ver aviso en ${esc(d.portal||'el portal')}</a>`:''}<a href="${esc(gm(d))}" target="_blank" rel="noopener">Abrir en Google Maps</a></div></li>`}).join(''):'<li class="empty">Ningún aviso con estos filtros.</li>';
 }
