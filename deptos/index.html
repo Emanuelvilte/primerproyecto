@@ -56,6 +56,10 @@ li.c.desc{opacity:.55}
 .pin span::after{content:"";position:absolute;left:50%;bottom:-5px;margin-left:-5px;border:5px solid transparent;border-bottom:0;border-top-color:inherit}
 .pin.a1 span{background:var(--a1);border-top-color:var(--a1)}.pin.a2 span{background:var(--a2);border-top-color:var(--a2)}
 .pin.interesa span{background:#ffd84a;color:#101418;border-top-color:#ffd84a}
+.pin.fav span{background:#101418;color:#ffd84a;border-top-color:#101418;outline:2px solid #ffd84a}
+.star{font:inherit;font-size:14px;font-weight:700;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:99px;background:#fff;color:var(--ink);cursor:pointer;white-space:nowrap}
+.star.on{background:#ffd84a;border-color:#e0bb20}
+.pop .star{width:100%;margin-top:8px;min-height:40px}
 .pin.desc span{opacity:.45}
 .pin.sel span{outline:3px solid #101418;z-index:1}
 .leaflet-popup-content{font:14px/1.45 Manrope,sans-serif;margin:12px 14px}
@@ -78,6 +82,7 @@ footer p{margin:0 0 6px;max-width:85ch}
 <label for="orden">Ordenar<select id="orden"><option value="total">Más barato</option><option value="nuevo">Más nuevo en la lista</option><option value="m2">Más grande</option><option value="pm2">Mejor precio por m²</option></select></label>
 <label class="chk"><input type="checkbox" id="ocultar" checked> Ocultar descartados</label>
 <label class="chk"><input type="checkbox" id="solo"> Solo los que interesan</label>
+<label class="chk"><input type="checkbox" id="solofav"> Solo favoritos (<span id="nfav">0</span>)</label>
 <label for="q">Buscar dirección<input id="q" type="search" placeholder="Ej: Corrientes" autocomplete="off"></label>
 <span id="count"><span id="cnt"></span><button type="button" id="todos" hidden>Ver todos</button></span>
 </div>
@@ -101,7 +106,11 @@ const safeUrl=u=>/^https:\/\//i.test(String(u||''))?String(u):'';
 const $=id=>document.getElementById(id);
 const norm=s=>String(s||'').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');
 let D=[],rate=1650,src='';
-const st={amb:0,max:0,barrio:'',orden:'total',ocultar:true,solo:false,q:'',sel:null};
+const st={amb:0,max:0,barrio:'',orden:'total',ocultar:true,solo:false,sfav:false,q:'',sel:null};
+let FAV=new Set();try{FAV=new Set(JSON.parse(localStorage.getItem('deptos-favs')||'[]').map(String))}catch(e){}
+const saveFav=()=>{try{localStorage.setItem('deptos-favs',JSON.stringify([...FAV]))}catch(e){}};
+const isFav=d=>FAV.has(String(d.id));
+const starBtn=d=>`<button type="button" class="star${isFav(d)?' on':''}" data-fav="${esc(d.id)}" aria-pressed="${isFav(d)}">${isFav(d)?'★ Favorito':'☆ Guardar'}</button>`;
 try{localStorage.removeItem('deptos-f2')}catch(e){}
 const save=()=>{};
 const map=L.map('map',{zoomControl:true}).setView([-34.614,-58.385],14);
@@ -146,7 +155,7 @@ function setup(){
 }
 function rows(){
  const q=norm(st.q);
- let r=D.filter(d=>(!q||norm(d.dir+' '+d.barrio).includes(q))&&(!st.amb||d.amb===st.amb)&&d.total<=st.max&&(!st.barrio||d.barrio===st.barrio)&&!(st.ocultar&&d.estado==='descartado')&&!(st.solo&&d.estado!=='interesa'));
+ let r=D.filter(d=>(!q||norm(d.dir+' '+d.barrio).includes(q))&&(!st.amb||d.amb===st.amb)&&d.total<=st.max&&(!st.barrio||d.barrio===st.barrio)&&!(st.ocultar&&d.estado==='descartado')&&!(st.solo&&d.estado!=='interesa')&&!(st.sfav&&!isFav(d)));
  const f={total:(a,b)=>a.total-b.total,nuevo:(a,b)=>b.orden-a.orden,m2:(a,b)=>(b.m2||0)-(a.m2||0),pm2:(a,b)=>(a.m2?a.total/a.m2:1e12)-(b.m2?b.total/b.m2:1e12)}[st.orden]||((a,b)=>a.total-b.total);
  return r.sort(f);
 }
@@ -157,25 +166,26 @@ const gm=d=>`https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lng}`;
 const estTag=d=>d.estado&&d.estado!=='nuevo'?`<span class="est ${esc(d.estado)}">${esc(d.estado)}</span>`:'';
 function list(r){
  const tot=D.filter(d=>!(st.ocultar&&d.estado==='descartado')).length;
- const filt=!!(st.amb||st.barrio||st.solo||st.q||st.max<st._maxT);
+ const filt=!!(st.amb||st.barrio||st.solo||st.sfav||st.q||st.max<st._maxT);
+ $('nfav').textContent=D.filter(isFav).length;
  $('cnt').textContent=filt?`${r.length} de ${tot} avisos`:(r.length===1?'1 aviso':r.length+' avisos');
  $('todos').hidden=!filt;
  $('list').innerHTML=r.length?r.map(d=>{const f=safeUrl(d.foto),l=safeUrl(d.link);return `<li class="c${st.sel===d.id?' sel':''}${d.estado==='descartado'?' desc':''}" data-id="${esc(d.id)}" tabindex="0">
  ${f?`<img class="ph" src="${esc(f)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}
- <h3><span class="tag a${d.amb}">${esc(d.amb)} amb</span>${esc(d.dir)}${estTag(d)}</h3><div class="tot">${fmt(d.total)}</div>
+ <h3><span class="tag a${d.amb}">${esc(d.amb)} amb</span>${isFav(d)?'★ ':''}${esc(d.dir)}${estTag(d)}</h3><div class="tot">${fmt(d.total)}</div>
  <div class="meta">${esc(d.barrio)} · ${esc(sup(d))}${d.aprox?' · ubicación aproximada':''}</div><div class="meta" style="text-align:end">por mes</div>
  <div class="det"><b>Superficie:</b> ${esc(d.m2?d.m2+' m²':'sin dato')} · Alquiler ${esc(alq(d))} · ${esc(exs(d))}${d.nota?' · '+esc(d.nota):''}</div>
  ${d.notas?`<div class="det"><b>Notas:</b> ${esc(d.notas)}</div>`:''}
- <div class="lk">${l?`<a href="${esc(l)}" target="_blank" rel="noopener">Ver aviso en ${esc(d.portal||'el portal')}</a>`:''}<a href="${esc(gm(d))}" target="_blank" rel="noopener">Abrir en Google Maps</a></div></li>`}).join(''):'<li class="empty">Ningún aviso con estos filtros.</li>';
+ <div class="lk">${starBtn(d)}${l?`<a href="${esc(l)}" target="_blank" rel="noopener">Ver aviso en ${esc(d.portal||'el portal')}</a>`:''}<a href="${esc(gm(d))}" target="_blank" rel="noopener">Abrir en Google Maps</a></div></li>`}).join(''):'<li class="empty">Ningún aviso con estos filtros.</li>';
 }
 const markers={};
 function pins(r){
  layer.clearLayers();
  r.forEach(d=>{
-  const cls=`pin a${d.amb}${d.estado==='interesa'?' interesa':''}${d.estado==='descartado'?' desc':''}${st.sel===d.id?' sel':''}`;
-  const m=L.marker([d.lat,d.lng],{icon:L.divIcon({className:cls,html:`<span>${esc(k(d.total))}</span>`,iconSize:[0,0]}),zIndexOffset:st.sel===d.id?1000:(d.estado==='interesa'?500:-Math.round(d.total/10000)),title:`${d.dir} · ${fmt(d.total)}`,keyboard:true});
+  const cls=`pin a${d.amb}${isFav(d)?' fav':''}${d.estado==='interesa'?' interesa':''}${d.estado==='descartado'?' desc':''}${st.sel===d.id?' sel':''}`;
+  const m=L.marker([d.lat,d.lng],{icon:L.divIcon({className:cls,html:`<span>${isFav(d)?'★ ':''}${esc(k(d.total))}</span>`,iconSize:[0,0]}),zIndexOffset:st.sel===d.id?1000:(d.estado==='interesa'?500:-Math.round(d.total/10000)),title:`${d.dir} · ${fmt(d.total)}`,keyboard:true});
   const f=safeUrl(d.foto),l=safeUrl(d.link);
-  m.bindPopup(`<div class="pop">${f?`<img src="${esc(f)}" alt="" referrerpolicy="no-referrer">`:''}<b>${esc(d.dir)}</b><br>${esc(d.amb)} amb · <b>${esc(sup(d))}</b> · ${esc(d.barrio)}<br><b>${fmt(d.total)}</b> por mes<br>Alquiler ${esc(alq(d))} · ${esc(exs(d))}${d.aprox?'<br>Ubicación aproximada':''}<br>${l?`<a href="${esc(l)}" target="_blank" rel="noopener">Ver aviso</a> · `:''}<a href="${esc(gm(d))}" target="_blank" rel="noopener">Google Maps</a><br><button type="button" class="go" data-go="${esc(d.id)}">Ver descripción completa ↓</button></div>`,{autoPanPadding:[20,20]});
+  m.bindPopup(`<div class="pop">${f?`<img src="${esc(f)}" alt="" referrerpolicy="no-referrer">`:''}<b>${esc(d.dir)}</b><br>${esc(d.amb)} amb · <b>${esc(sup(d))}</b> · ${esc(d.barrio)}<br><b>${fmt(d.total)}</b> por mes<br>Alquiler ${esc(alq(d))} · ${esc(exs(d))}${d.aprox?'<br>Ubicación aproximada':''}<br>${l?`<a href="${esc(l)}" target="_blank" rel="noopener">Ver aviso</a> · `:''}<a href="${esc(gm(d))}" target="_blank" rel="noopener">Google Maps</a><br>${starBtn(d)}<button type="button" class="go" data-go="${esc(d.id)}">Ver descripción completa ↓</button></div>`,{autoPanPadding:[20,20]});
   m.on('click',()=>pick(d.id,'map'));
   m.addTo(layer);markers[d.id]=m;
  });
@@ -184,7 +194,7 @@ function pins(r){
 function render(){const r=rows();list(r);pins(r);save();
  $('maxv').textContent=fmt(st.max);$('max').value=st.max;
  document.querySelectorAll('#amb button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.v===st.amb)));
- $('barrio').value=st.barrio;$('orden').value=st.orden;$('ocultar').checked=st.ocultar;$('solo').checked=st.solo;
+ $('barrio').value=st.barrio;$('orden').value=st.orden;$('ocultar').checked=st.ocultar;$('solo').checked=st.solo;$('solofav').checked=st.sfav;
 }
 function pick(id,from){st.sel=id;const r=rows();list(r);pins(r);
  const m=markers[id];
@@ -198,9 +208,11 @@ $('orden').addEventListener('change',e=>{st.orden=e.target.value;render()});
 $('ocultar').addEventListener('change',e=>{st.ocultar=e.target.checked;render()});
 $('solo').addEventListener('change',e=>{st.solo=e.target.checked;render()});
 $('q').addEventListener('input',e=>{st.q=e.target.value;render();const r=rows();if(st.q&&r.length&&r.length<=15){map.fitBounds(L.latLngBounds(r.map(d=>[d.lat,d.lng])),{padding:[40,40],maxZoom:16})}});
-$('todos').addEventListener('click',()=>{Object.assign(st,{amb:0,barrio:'',solo:false,q:'',max:st._maxT});$('q').value='';render()});
+$('todos').addEventListener('click',()=>{Object.assign(st,{amb:0,barrio:'',solo:false,sfav:false,q:'',max:st._maxT});$('q').value='';render()});
 $('list').addEventListener('click',e=>{if(e.target.closest('a'))return;const li=e.target.closest('li.c');if(li)pick(li.dataset.id,'list')});
 $('list').addEventListener('keydown',e=>{const li=e.target.closest('li.c');if(li&&e.target===li&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(li.dataset.id,'list')}});
+$('solofav').addEventListener('change',e=>{st.sfav=e.target.checked;render()});
+document.addEventListener('click',e=>{const s=e.target.closest('.star');if(!s)return;e.preventDefault();e.stopPropagation();const id=s.dataset.fav;if(FAV.has(id))FAV.delete(id);else FAV.add(id);saveFav();const inPop=!!s.closest('.leaflet-popup');const r=rows();list(r);pins(r);$('nfav').textContent=D.filter(isFav).length;if(inPop&&markers[id])markers[id].openPopup()},true);
 document.addEventListener('click',e=>{const b=e.target.closest('.go');if(!b)return;const el=document.querySelector(`li.c[data-id="${CSS.escape(b.dataset.go)}"]`);if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.focus({preventScroll:true})}},true);
 load();
 setInterval(()=>{if(!document.hidden)load()},5*60*1000);
