@@ -82,7 +82,7 @@ footer p{margin:0 0 6px;max-width:85ch}
 <label for="orden">Ordenar<select id="orden"><option value="total">Más barato</option><option value="nuevo">Más nuevo en la lista</option><option value="m2">Más grande</option><option value="pm2">Mejor precio por m²</option></select></label>
 <label class="chk"><input type="checkbox" id="ocultar" checked> Ocultar descartados</label>
 <label class="chk"><input type="checkbox" id="solo"> Solo los que interesan</label>
-<label class="chk"><input type="checkbox" id="solofav"> Solo favoritos (<span id="nfav">0</span>)</label>
+<label class="chk"><input type="checkbox" id="solofav"> <span>Solo favoritos (<span id="nfav">0</span>)</span></label>
 <label for="q">Buscar dirección<input id="q" type="search" placeholder="Ej: Corrientes" autocomplete="off"></label>
 <span id="count"><span id="cnt"></span><button type="button" id="todos" hidden>Ver todos</button></span>
 </div>
@@ -180,6 +180,7 @@ function list(r){
 }
 const markers={};
 function pins(r){
+ map.closePopup();
  layer.clearLayers();
  r.forEach(d=>{
   const cls=`pin a${d.amb}${isFav(d)?' fav':''}${d.estado==='interesa'?' interesa':''}${d.estado==='descartado'?' desc':''}${st.sel===d.id?' sel':''}`;
