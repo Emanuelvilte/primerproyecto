@@ -29,7 +29,9 @@ input[type=range]{width:190px;min-height:44px;accent-color:var(--a1)}
 .chk{flex-direction:row!important;align-items:center;gap:8px!important;min-height:44px;font-size:15px!important;color:var(--ink)!important}
 .chk input{width:20px;height:20px}
 :focus-visible{outline:3px solid var(--a1);outline-offset:2px}
-#count{margin-left:auto;font-weight:700;align-self:center}
+#count{margin-left:auto;font-weight:700;align-self:center;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#count button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border:1px solid var(--ink);border-radius:8px;background:var(--ink);color:#fff;cursor:pointer}
+#q{font:inherit;font-size:16px;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;width:220px;color:var(--ink);background:#fff}
 main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;padding:12px 16px 24px;max-width:1400px;margin:0 auto}
 #map{height:calc(100vh - 210px);min-height:420px;border-radius:12px;position:sticky;top:12px}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}#map{position:relative;top:0;height:62vh}}
@@ -76,7 +78,8 @@ footer p{margin:0 0 6px;max-width:85ch}
 <label for="orden">Ordenar<select id="orden"><option value="total">Más barato</option><option value="nuevo">Más nuevo en la lista</option><option value="m2">Más grande</option><option value="pm2">Mejor precio por m²</option></select></label>
 <label class="chk"><input type="checkbox" id="ocultar" checked> Ocultar descartados</label>
 <label class="chk"><input type="checkbox" id="solo"> Solo los que interesan</label>
-<span id="count"></span>
+<label for="q">Buscar dirección<input id="q" type="search" placeholder="Ej: Pichincha" autocomplete="off"></label>
+<span id="count"><span id="cnt"></span><button type="button" id="todos" hidden>Ver todos</button></span>
 </div>
 <main>
 <div id="map" role="region" aria-label="Mapa de los avisos"></div>
@@ -98,9 +101,9 @@ const safeUrl=u=>/^https:\/\//i.test(String(u||''))?String(u):'';
 const $=id=>document.getElementById(id);
 const norm=s=>String(s||'').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');
 let D=[],rate=1650,src='';
-const st={amb:0,max:0,barrio:'',orden:'total',ocultar:true,solo:false,sel:null};
-try{const s=JSON.parse(localStorage.getItem('deptos-f2')||'null');if(s)Object.assign(st,s,{sel:null,max:0})}catch(e){}
-const save=()=>{try{localStorage.setItem('deptos-f2',JSON.stringify({amb:st.amb,barrio:st.barrio,orden:st.orden,ocultar:st.ocultar,solo:st.solo}))}catch(e){}};
+const st={amb:0,max:0,barrio:'',orden:'total',ocultar:true,solo:false,q:'',sel:null};
+try{localStorage.removeItem('deptos-f2')}catch(e){}
+const save=()=>{};
 const map=L.map('map',{zoomControl:true}).setView([-34.614,-58.385],14);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
 const layer=L.layerGroup().addTo(map);
@@ -142,7 +145,8 @@ function setup(){
  $('figs').innerHTML=[['k',ch[0]?fmt(ch[0].total):'-','el más barato por mes'],['',act.length,'avisos activos'],['',c2?fmt(c2.total):'-','el 2 ambientes más barato'],['',D.filter(d=>d.estado==='interesa').length,'marcados “interesa”']].map(([c,b,s])=>`<div class="fig ${c}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
 }
 function rows(){
- let r=D.filter(d=>(!st.amb||d.amb===st.amb)&&d.total<=st.max&&(!st.barrio||d.barrio===st.barrio)&&!(st.ocultar&&d.estado==='descartado')&&!(st.solo&&d.estado!=='interesa'));
+ const q=norm(st.q);
+ let r=D.filter(d=>(!q||norm(d.dir+' '+d.barrio).includes(q))&&(!st.amb||d.amb===st.amb)&&d.total<=st.max&&(!st.barrio||d.barrio===st.barrio)&&!(st.ocultar&&d.estado==='descartado')&&!(st.solo&&d.estado!=='interesa'));
  const f={total:(a,b)=>a.total-b.total,nuevo:(a,b)=>b.orden-a.orden,m2:(a,b)=>(b.m2||0)-(a.m2||0),pm2:(a,b)=>(a.m2?a.total/a.m2:1e12)-(b.m2?b.total/b.m2:1e12)}[st.orden]||((a,b)=>a.total-b.total);
  return r.sort(f);
 }
@@ -152,7 +156,10 @@ const sup=d=>d.m2?`${d.m2} m²`:'superficie sin dato';
 const gm=d=>`https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lng}`;
 const estTag=d=>d.estado&&d.estado!=='nuevo'?`<span class="est ${esc(d.estado)}">${esc(d.estado)}</span>`:'';
 function list(r){
- $('count').textContent=r.length===1?'1 aviso':r.length+' avisos';
+ const tot=D.filter(d=>!(st.ocultar&&d.estado==='descartado')).length;
+ const filt=!!(st.amb||st.barrio||st.solo||st.q||st.max<st._maxT);
+ $('cnt').textContent=filt?`${r.length} de ${tot} avisos`:(r.length===1?'1 aviso':r.length+' avisos');
+ $('todos').hidden=!filt;
  $('list').innerHTML=r.length?r.map(d=>{const f=safeUrl(d.foto),l=safeUrl(d.link);return `<li class="c${st.sel===d.id?' sel':''}${d.estado==='descartado'?' desc':''}" data-id="${esc(d.id)}" tabindex="0">
  ${f?`<img class="ph" src="${esc(f)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}
  <h3><span class="tag a${d.amb}">${esc(d.amb)} amb</span>${esc(d.dir)}${estTag(d)}</h3><div class="tot">${fmt(d.total)}</div>
@@ -190,6 +197,8 @@ $('barrio').addEventListener('change',e=>{st.barrio=e.target.value;render()});
 $('orden').addEventListener('change',e=>{st.orden=e.target.value;render()});
 $('ocultar').addEventListener('change',e=>{st.ocultar=e.target.checked;render()});
 $('solo').addEventListener('change',e=>{st.solo=e.target.checked;render()});
+$('q').addEventListener('input',e=>{st.q=e.target.value;render();const r=rows();if(st.q&&r.length&&r.length<=15){map.fitBounds(L.latLngBounds(r.map(d=>[d.lat,d.lng])),{padding:[40,40],maxZoom:16})}});
+$('todos').addEventListener('click',()=>{Object.assign(st,{amb:0,barrio:'',solo:false,q:'',max:st._maxT});$('q').value='';render()});
 $('list').addEventListener('click',e=>{if(e.target.closest('a'))return;const li=e.target.closest('li.c');if(li)pick(li.dataset.id,'list')});
 $('list').addEventListener('keydown',e=>{const li=e.target.closest('li.c');if(li&&e.target===li&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(li.dataset.id,'list')}});
 document.addEventListener('click',e=>{const b=e.target.closest('.go');if(!b)return;const el=document.querySelector(`li.c[data-id="${CSS.escape(b.dataset.go)}"]`);if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.focus({preventScroll:true})}},true);
