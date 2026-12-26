@@ -31,6 +31,7 @@ input[type=range]{width:190px;min-height:44px;accent-color:var(--a1)}
 :focus-visible{outline:3px solid var(--a1);outline-offset:2px}
 #count{margin-left:auto;font-weight:700;align-self:center;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #count button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border:1px solid var(--ink);border-radius:8px;background:var(--ink);color:#fff;cursor:pointer}
+.rng{display:flex;align-items:center;gap:6px;color:var(--ink)}.rng input{font:inherit;font-size:16px;min-height:44px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;width:84px;color:var(--ink);background:#fff}
 #q{font:inherit;font-size:16px;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;width:220px;color:var(--ink);background:#fff}
 main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;padding:12px 16px 24px;max-width:1400px;margin:0 auto}
 #map{height:calc(100vh - 210px);min-height:420px;border-radius:12px;position:sticky;top:12px}
@@ -78,6 +79,7 @@ footer p{margin:0 0 6px;max-width:85ch}
 <div class="filters">
 <label>Ambientes<div class="seg" id="amb"><button type="button" data-v="0" aria-pressed="true">Todos</button><button type="button" data-v="1" aria-pressed="false">1</button><button type="button" data-v="2" aria-pressed="false">2</button></div></label>
 <label for="max">Total por mes hasta <b id="maxv"></b><input type="range" id="max" step="10000"></label>
+<label for="m2min">Superficie (m²)<div class="rng"><input id="m2min" type="number" inputmode="numeric" min="0" step="1" placeholder="desde" aria-label="m² desde"><span>a</span><input id="m2max" type="number" inputmode="numeric" min="0" step="1" placeholder="hasta" aria-label="m² hasta"></div></label>
 <label for="barrio">Barrio<select id="barrio"><option value="">Todos</option></select></label>
 <label for="orden">Ordenar<select id="orden"><option value="total">Más barato</option><option value="nuevo">Más nuevo en la lista</option><option value="m2">Más grande</option><option value="pm2">Mejor precio por m²</option></select></label>
 <label class="chk"><input type="checkbox" id="ocultar" checked> Ocultar descartados</label>
@@ -106,7 +108,7 @@ const safeUrl=u=>/^https:\/\//i.test(String(u||''))?String(u):'';
 const $=id=>document.getElementById(id);
 const norm=s=>String(s||'').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');
 let D=[],rate=1650,src='';
-const st={amb:0,max:0,barrio:'',orden:'total',ocultar:true,solo:false,sfav:false,q:'',sel:null};
+const st={amb:0,max:0,barrio:'',orden:'total',ocultar:true,solo:false,sfav:false,q:'',m2min:0,m2max:0,sel:null};
 let FAV=new Set();try{FAV=new Set(JSON.parse(localStorage.getItem('deptos-favs')||'[]').map(String))}catch(e){}
 const saveFav=()=>{try{localStorage.setItem('deptos-favs',JSON.stringify([...FAV]))}catch(e){}};
 const isFav=d=>FAV.has(String(d.id));
@@ -153,9 +155,11 @@ function setup(){
  const act=D.filter(d=>d.estado!=='descartado');const ch=[...act].sort((a,b)=>a.total-b.total);const c2=ch.find(d=>d.amb===2);
  $('figs').innerHTML=[['k',ch[0]?fmt(ch[0].total):'-','el más barato por mes'],['',act.length,'avisos activos'],['',c2?fmt(c2.total):'-','el 2 ambientes más barato'],['',D.filter(d=>d.estado==='interesa').length,'marcados “interesa”']].map(([c,b,s])=>`<div class="fig ${c}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
 }
+const m2on=()=>!!(st.m2min||st.m2max);
+const m2ok=d=>!m2on()||(!!d.m2&&(!st.m2min||d.m2>=st.m2min)&&(!st.m2max||d.m2<=st.m2max));
 function rows(){
  const q=norm(st.q);
- let r=D.filter(d=>(!q||norm(d.dir+' '+d.barrio).includes(q))&&(!st.amb||d.amb===st.amb)&&d.total<=st.max&&(!st.barrio||d.barrio===st.barrio)&&!(st.ocultar&&d.estado==='descartado')&&!(st.solo&&d.estado!=='interesa')&&!(st.sfav&&!isFav(d)));
+ let r=D.filter(d=>(!q||norm(d.dir+' '+d.barrio).includes(q))&&(!st.amb||d.amb===st.amb)&&d.total<=st.max&&(!st.barrio||d.barrio===st.barrio)&&!(st.ocultar&&d.estado==='descartado')&&!(st.solo&&d.estado!=='interesa')&&!(st.sfav&&!isFav(d))&&m2ok(d));
  const f={total:(a,b)=>a.total-b.total,nuevo:(a,b)=>b.orden-a.orden,m2:(a,b)=>(b.m2||0)-(a.m2||0),pm2:(a,b)=>(a.m2?a.total/a.m2:1e12)-(b.m2?b.total/b.m2:1e12)}[st.orden]||((a,b)=>a.total-b.total);
  return r.sort(f);
 }
@@ -166,9 +170,10 @@ const gm=d=>`https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lng}`;
 const estTag=d=>d.estado&&d.estado!=='nuevo'?`<span class="est ${esc(d.estado)}">${esc(d.estado)}</span>`:'';
 function list(r){
  const tot=D.filter(d=>!(st.ocultar&&d.estado==='descartado')).length;
- const filt=!!(st.amb||st.barrio||st.solo||st.sfav||st.q||st.max<st._maxT);
+ const filt=!!(st.amb||st.barrio||st.solo||st.sfav||st.q||m2on()||st.max<st._maxT);
+ const sinM2=m2on()?D.filter(d=>!d.m2&&!(st.ocultar&&d.estado==='descartado')).length:0;
  $('nfav').textContent=D.filter(isFav).length;
- $('cnt').textContent=filt?`${r.length} de ${tot} avisos`:(r.length===1?'1 aviso':r.length+' avisos');
+ $('cnt').textContent=(filt?`${r.length} de ${tot} avisos`:(r.length===1?'1 aviso':r.length+' avisos'))+(sinM2?` · ${sinM2} sin m² ocultos`:'');
  $('todos').hidden=!filt;
  $('list').innerHTML=r.length?r.map(d=>{const f=safeUrl(d.foto),l=safeUrl(d.link);return `<li class="c${st.sel===d.id?' sel':''}${d.estado==='descartado'?' desc':''}" data-id="${esc(d.id)}" tabindex="0">
  ${f?`<img class="ph" src="${esc(f)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}
@@ -213,7 +218,8 @@ $('orden').addEventListener('change',e=>{st.orden=e.target.value;render()});
 $('ocultar').addEventListener('change',e=>{st.ocultar=e.target.checked;render()});
 $('solo').addEventListener('change',e=>{st.solo=e.target.checked;render()});
 $('q').addEventListener('input',e=>{st.q=e.target.value;render();const r=rows();if(st.q&&r.length&&r.length<=15){map.fitBounds(L.latLngBounds(r.map(d=>[d.lat,d.lng])),{padding:[40,40],maxZoom:16})}});
-$('todos').addEventListener('click',()=>{Object.assign(st,{amb:0,barrio:'',solo:false,sfav:false,q:'',max:st._maxT});$('q').value='';render()});
+$('todos').addEventListener('click',()=>{Object.assign(st,{amb:0,barrio:'',solo:false,sfav:false,q:'',m2min:0,m2max:0,max:st._maxT});$('q').value='';$('m2min').value='';$('m2max').value='';render()});
+['m2min','m2max'].forEach(id=>$(id).addEventListener('input',e=>{const v=parseInt(e.target.value,10);st[id]=v>0?v:0;render()}));
 $('list').addEventListener('click',e=>{if(e.target.closest('a'))return;const li=e.target.closest('li.c');if(li)pick(li.dataset.id,'list')});
 $('list').addEventListener('keydown',e=>{const li=e.target.closest('li.c');if(li&&e.target===li&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(li.dataset.id,'list')}});
 $('solofav').addEventListener('change',e=>{st.sfav=e.target.checked;render()});
